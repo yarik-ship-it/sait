@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Портфолио Антона — C++ разработчика с 100-летним опытом в шаурмечной.">
+<meta name="theme-color" content="#f7f5f2">
+<title>Антон — C++ разработчик · Портфолио</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg: #f7f5f2;
+  --ink: #14110e;
+  --muted: #6b655e;
+  --accent: #ff5722;
+  --accent-2: #ffb800;
+  --line: #e7e2db;
+  --card: #fff;
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  line-height: 1.6;
+  overflow-x: hidden;
+  background:
+    radial-gradient(900px 500px at 85% -10%, #fff1e6, transparent 60%),
+    radial-gradient(800px 450px at -10% 110%, #eef0ff, transparent 60%),
+    var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeSpeed;
+}
+
+/* ===== ЖИВОЙ ФОН (только transform, GPU) ===== */
+.bg-orbs {
+  position: fixed;
+  inset: -15%;
+  z-index: -2;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  opacity: .5;
+  will-change: transform;
+  transform: translateZ(0); /* свой слой */
+}
+.orb-1 { width: 44vmax; height: 44vmax; top: -12%; left: -10%; background: radial-gradient(circle, #ffb27a, transparent 68%); animation: drift1 22s ease-in-out infinite alternate; }
+.orb-2 { width: 48vmax; height: 48vmax; top: 28%; right: -16%; background: radial-gradient(circle, #ffd89b, transparent 68%); animation: drift2 26s ease-in-out infinite alternate; }
+.orb-3 { width: 40vmax; height: 40vmax; bottom: -16%; left: 22%; background: radial-gradient(circle, #c9d4ff, transparent 68%); animation: drift3 30s ease-in-out infinite alternate; }
+
+@keyframes drift1 { to { transform: translate3d(9vmax, 6vmax, 0) scale(1.18); } }
+@keyframes drift2 { to { transform: translate3d(-10vmax, 4vmax, 0) scale(1.12); } }
+@keyframes drift3 { to { transform: translate3d(6vmax, -8vmax, 0) scale(1.2); } }
+
+/* зерно — один статичный слой, без анимации */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ===== КУРСОР: без JS-цикла, только CSS-переменные ===== */
+.cursor {
+  position: fixed;
+  top: 0; left: 0;
+  width: 40px; height: 40px;
+  margin: -20px 0 0 -20px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  mix-blend-mode: difference;
+  transform: translate3d(var(--cx, 50vw), var(--cy, 50vh), 0);
+  transition: width .2s, height .2s, margin .2s, border-color .2s, opacity .3s;
+  will-change: transform;
+}
+.cursor::before {
+  content: '';
+  position: absolute;
+  inset: 50%;
+  width: 5px; height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: #fff;
+}
+.cursor.is-hover {
+  width: 64px; height: 64px;
+  margin: -32px 0 0 -32px;
+  border-color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .js body, .js a, .js button, .js input, .js textarea { cursor: none; }
+}
+@media (hover: none), (pointer: coarse) {
+  .cursor { display: none; }
+}
+
+/* ===== НАВИГАЦИЯ ===== */
+nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 6%;
+  z-index: 100;
+  transition: padding .3s var(--ease), background .3s, box-shadow .3s;
+}
+nav.scrolled {
+  padding: 12px 6%;
+  background: rgba(247,245,242,.88);
+  box-shadow: 0 1px 0 rgba(0,0,0,.06);
+}
+@supports (backdrop-filter: blur(1px)) {
+  nav.scrolled { background: rgba(247,245,242,.7); backdrop-filter: blur(14px) saturate(1.4); }
+}
+.logo {
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.logo::before {
+  content: '';
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(255,87,34,.15);
+  animation: pulse 2.6s ease-in-out infinite;
+}
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(255,87,34,.06); } }
+
+nav ul { display: flex; gap: 28px; list-style: none; }
+nav ul a {
+  position: relative;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: .9rem;
+  font-weight: 600;
+  padding: 4px 0;
+  transition: color .2s;
+}
+nav ul a::after {
+  content: '';
+  position: absolute;
+  left: 0; bottom: 0;
+  width: 100%; height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: right;
+  transition: transform .3s var(--ease);
+}
+nav ul a:hover { color: var(--ink); }
+nav ul a:hover::after { transform: scaleX(1); transform-origin: left; }
+
+/* ===== HERO ===== */
+.hero {
+  max-width: 1180px;
+  margin: 0 auto;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 150px 6% 80px;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 60px;
+  align-items: center;
+}
+.eyebrow {
+  display: inline-block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .76rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 18px;
+  padding: 6px 14px;
+  border: 1px solid rgba(255,87,34,.25);
+  border-radius: 999px;
+  background: rgba(255,87,34,.06);
+}
+h1 {
+  font-size: clamp(2.2rem, 5.5vw, 3.6rem);
+  line-height: 1.08;
+  letter-spacing: -.03em;
+  font-weight: 800;
+  margin-bottom: 20px;
+}
+.grad {
+  background: linear-gradient(100deg, #ff5722, #ff9800, #ff5722) 0 0 / 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shine 7s linear infinite;
+}
+@keyframes shine { to { background-position: 220% 0; } }
+
+.hero p { color: var(--muted); font-size: 1.05rem; max-width: 440px; margin-bottom: 30px; }
+.hero-actions { display: flex; gap: 14px; flex-wrap: wrap; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: .95rem;
+  font-family: inherit;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: transform .25s var(--ease), box-shadow .25s, background .25s, border-color .25s;
+}
+.btn-primary {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 12px 26px -10px rgba(20,17,14,.55);
+}
+.btn-primary:hover { transform: translateY(-3px); box-shadow: 0 20px 34px -12px rgba(20,17,14,.65); }
+.btn-primary .arrow { transition: transform .25s var(--ease); }
+.btn-primary:hover .arrow { transform: translateX(4px); }
+.btn-ghost { background: rgba(255,255,255,.6); color: var(--ink); border-color: var(--line); }
+.btn-ghost:hover { border-color: var(--ink); transform: translateY(-3px); }
+
+/* Фото */
+.hero-visual { display: flex; justify-content: center; }
+.photo-wrap { position: relative; }
+.photo-wrap::before {
+  content: '';
+  position: absolute;
+  top: -16px; right: -16px;
+  width: 62%; height: 62%;
+  border: 2px solid var(--accent);
+  border-radius: 28px;
+  transform: rotate(6deg);
+  opacity: .5;
+}
+.photo-frame {
+  position: relative;
+  width: min(340px, 78vw);
+  aspect-ratio: 4 / 5;
+  border-radius: 26px;
+  overflow: hidden;
+  background: linear-gradient(160deg, #ffd8b5, #ffb27a);
+  box-shadow: 0 45px 80px -30px rgba(20,17,14,.45);
+  animation: floaty 6s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes floaty { 50% { transform: translate3d(0, -14px, 0) rotate(-1.5deg); } }
+
+.photo-fallback {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  font-size: 5rem;
+  filter: drop-shadow(0 10px 20px rgba(0,0,0,.2));
+}
+.photo-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.float-badge {
+  position: absolute;
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: .8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 14px 30px -12px rgba(20,17,14,.35);
+  animation: floaty 5s ease-in-out infinite;
+  will-change: transform;
+}
+.badge-1 { top: 6%; left: -14%; }
+.badge-2 { bottom: 10%; right: -12%; animation-delay: -2.5s; }
+
+/* ===== СЕКЦИИ ===== */
+.section { padding: 110px 6%; }
+section[id] { scroll-margin-top: 90px; }
+.container { max-width: 1120px; margin: 0 auto; }
+
+.section-head { margin-bottom: 48px; }
+.label {
+  display: inline-block;
+  position: relative;
+  padding-left: 34px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .76rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 16px;
+}
+.label::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  width: 24px; height: 1px;
+  background: var(--accent);
+}
+h2 {
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  line-height: 1.1;
+  letter-spacing: -.025em;
+  font-weight: 800;
+}
+
+/* About */
+.about-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  padding: 46px;
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 44px;
+  align-items: center;
+  box-shadow: 0 30px 60px -40px rgba(20,17,14,.4);
+}
+.about-card p { color: var(--muted); font-size: 1.05rem; }
+.about-stats { display: grid; gap: 18px; }
+.stat b {
+  display: block;
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  line-height: 1;
+  background: linear-gradient(120deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.stat span { font-size: .82rem; color: var(--muted); }
+
+/* Skills */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 22px;
+}
+.card {
+  position: relative;
+  background: rgba(255,255,255,.8);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 30px 28px;
+  overflow: hidden;
+  transition: border-color .3s, box-shadow .3s, transform .3s var(--ease);
+}
+/* блик через :has + transform — без JS и layout */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(from 180deg at 50% 50%, transparent 60%, rgba(255,87,34,.10) 75%, transparent 90%);
+  opacity: 0;
+  transition: opacity .4s;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: spin 6s linear infinite paused;
+}
+.card:hover {
+  border-color: rgba(255,87,34,.4);
+  box-shadow: 0 24px 50px -30px rgba(20,17,14,.45);
+  transform: translateY(-6px);
+}
+.card:hover::before { opacity: 1; animation-play-state: running; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.card .icon { font-size: 1.6rem; display: block; margin-bottom: 16px; }
+.card h3 { font-size: 1.15rem; font-weight: 700; margin-bottom: 6px; }
+.card p { color: var(--muted); font-size: .92rem; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .72rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(20,17,14,.05);
+  color: var(--muted);
+}
+
+/* Projects */
+.project {
+  border-radius: 22px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--line);
+  transition: transform .35s var(--ease), box-shadow .35s, border-color .35s;
+  contain: content;
+}
+.project:hover {
+  transform: translateY(-6px);
+  border-color: rgba(255,87,34,.35);
+  box-shadow: 0 30px 60px -30px rgba(20,17,14,.45);
+}
+.project-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.project-media::before {
+  content: attr(data-emoji);
+  font-size: 3rem;
+  filter: drop-shadow(0 8px 16px rgba(0,0,0,.15));
+  z-index: 1;
+}
+.pm-1 { background: linear-gradient(135deg, #ffe0c2, #ffbf8f); }
+.pm-2 { background: linear-gradient(135deg, #ffd6e0, #ffb3c6); }
+.pm-3 { background: linear-gradient(135deg, #d6e4ff, #b3ccff); }
+.project-media img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  transition: transform .7s var(--ease);
+  will-change: transform;
+}
+.project:hover .project-media img { transform: scale(1.06); }
+.project .info { padding: 24px 26px; }
+.project .info h3 { font-size: 1.15rem; font-weight: 700; margin-bottom: 4px; }
+.project .info p { color: var(--muted); font-size: .92rem; }
+
+/* Contact */
+.contact-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 48px;
+  align-items: start;
+}
+.contact-info p { color: var(--muted); margin-bottom: 26px; max-width: 380px; }
+.contact-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255,255,255,.7);
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 600;
+  margin-bottom: 12px;
+  transition: transform .25s var(--ease), border-color .25s, box-shadow .25s;
+}
+.contact-link:hover {
+  transform: translateX(4px);
+  border-color: rgba(255,87,34,.4);
+  box-shadow: 0 16px 30px -20px rgba(20,17,14,.4);
+}
+.contact-link .ico {
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  background: rgba(255,87,34,.1);
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+.contact-link small { display: block; font-weight: 400; font-size: .78rem; color: var(--muted); }
+
+form { display: grid; gap: 16px; }
+.field { position: relative; }
+.field input, .field textarea {
+  width: 100%;
+  padding: 24px 16px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255,255,255,.85);
+  font: inherit;
+  color: var(--ink);
+  outline: none;
+  transition: border-color .25s, box-shadow .25s, background .25s;
+}
+.field textarea { min-height: 130px; resize: vertical; }
+.field label {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: .95rem;
+  pointer-events: none;
+  transition: top .18s ease, transform .18s ease, font-size .18s ease, color .18s ease;
+}
+.field textarea + label { top: 20px; transform: none; }
+.field input:focus, .field textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(255,87,34,.12);
+  background: #fff;
+}
+.field input:focus + label,
+.field input:not(:placeholder-shown) + label,
+.field textarea:focus + label,
+.field textarea:not(:placeholder-shown) + label {
+  top: 7px;
+  transform: none;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+form .btn { justify-self: start; }
+
+footer {
+  text-align: center;
+  padding: 50px 6% 40px;
+  color: var(--muted);
+  font-size: .85rem;
+  border-top: 1px solid var(--line);
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 30px;
+  transform: translate(-50%, 120px);
+  background: var(--ink);
+  color: #fff;
+  padding: 14px 24px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: .9rem;
+  box-shadow: 0 24px 50px -12px rgba(0,0,0,.5);
+  opacity: 0;
+  z-index: 500;
+  transition: transform .45s var(--ease), opacity .45s;
+  will-change: transform, opacity;
+}
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+/* Reveal */
+[data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 30px, 0);
+  transition: opacity .8s var(--ease), transform .8s var(--ease);
+  transition-delay: var(--d, 0s);
+  will-change: transform, opacity;
+}
+[data-reveal].in { opacity: 1; transform: none; will-change: auto; }
+
+/* ===== АДАПТИВ ===== */
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; gap: 60px; padding-top: 130px; }
+  .about-card { grid-template-columns: 1fr; gap: 30px; padding: 34px; }
+  .contact-grid { grid-template-columns: 1fr; gap: 36px; }
+}
+@media (max-width: 720px) {
+  nav ul { gap: 16px; }
+  nav ul a { font-size: .82rem; }
+  .section { padding: 80px 6%; }
+  .badge-1 { left: -4%; top: 2%; }
+  .badge-2 { right: -2%; bottom: 4%; }
+  .photo-wrap::before { display: none; }
+}
+@media (max-width: 420px) {
+  nav ul { gap: 11px; }
+  nav ul a { font-size: .74rem; }
+  .logo { font-size: 1.05rem; }
+  .about-card { padding: 26px; }
+  .card { padding: 24px 22px; }
+}
+
+/* Экономим батарею и уважаем настройки */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+  [data-reveal] { opacity: 1; transform: none; }
+  .bg-orbs { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="cursor" id="cursor" aria-hidden="true"></div>
+
+<div class="bg-orbs" aria-hidden="true">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<nav id="nav">
+  <span class="logo">КЧАУ</span>
+  <ul>
+    <li><a href="#about">Обо мне</a></li>
+    <li><a href="#skills">Навыки</a></li>
+    <li><a href="#works">Проекты</a></li>
+    <li><a href="#contact">Контакты</a></li>
+  </ul>
+</nav>
+
+<header class="hero">
+  <div>
+    <span class="eyebrow" data-reveal style="--d:.05s">C++ Developer · Shawarma Enthusiast</span>
+    <h1 data-reveal style="--d:.12s">Привет, я <span class="grad">Шаурмист Антон</span></h1>
+    <p data-reveal style="--d:.2s">C++ разработчик. 100 лет опыта в шаурмечной — и всё ещё пишу чистый код.</p>
+    <div class="hero-actions" data-reveal style="--d:.28s">
+      <a href="#works" class="btn btn-primary">Смотреть работы <span class="arrow">→</span></a>
+      <a href="#contact" class="btn btn-ghost">Связаться</a>
+    </div>
+  </div>
+
+  <div class="hero-visual" data-reveal style="--d:.36s">
+    <div class="photo-wrap">
+      <div class="photo-frame">
+        <div class="photo-fallback">🌯</div>
+        <img src="assets/photo.jpg" alt="Фото Антона" loading="lazy" decoding="async" onerror="this.remove()">
+      </div>
+      <div class="float-badge badge-1">100 лет опыта</div>
+      <div class="float-badge badge-2">C++ / STL</div>
+    </div>
+  </div>
+</header>
+
+<section id="about" class="section">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="label">01 — Обо мне</span>
+      <h2>Кто я?</h2>
+    </div>
+    <div class="about-card" data-reveal style="--d:.1s">
+      <p>Меня зовут Ярко. Занимаюсь разработкой всякой всячины на C++, пытаюсь писать чистый код и не забывать про тесты. А ещё — собираю лучшую шаурму в городе.</p>
+      <div class="about-stats">
+        <div class="stat"><b>100</b><span>лет опыта в шаурмечной</span></div>
+        <div class="stat"><b>∞</b><span>идей для проектов</span></div>
+        <div class="stat"><b>1</b><span>шаурма в час</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="skills" class="section">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="label">02 — Навыки</span>
+      <h2>Что я умею</h2>
+    </div>
+    <div class="grid">
+      <div class="card" data-reveal style="--d:.05s">
+        <span class="icon">🎨</span>
+        <h3>Дизайн</h3>
+        <p>Figma, UI/UX — чтобы было не только быстро, но и красиво.</p>
+        <div class="tags"><span class="tag">Figma</span><span class="tag">UI/UX</span></div>
+      </div>
+      <div class="card" data-reveal style="--d:.12s">
+        <span class="icon">⚡</span>
+        <h3>Frontend</h3>
+        <p>C++ — потому что шаурма должна собираться быстро.</p>
+        <div class="tags"><span class="tag">C++</span><span class="tag">HTML</span></div>
+      </div>
+      <div class="card" data-reveal style="--d:.19s">
+        <span class="icon">🧠</span>
+        <h3>Backend</h3>
+        <p>STL, алгоритмы, немного Boost и много кофе.</p>
+        <div class="tags"><span class="tag">STL</span><span class="tag">Boost</span></div>
+      </div>
+      <div class="card" data-reveal style="--d:.26s">
+        <span class="icon">🛠️</span>
+        <h3>Инструменты</h3>
+        <p>Git, CMake, CI — чтобы код жил дольше, чем шаурма.</p>
+        <div class="tags"><span class="tag">Git</span><span class="tag">CMake</span><span class="tag">CI</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="works" class="section">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="label">03 — Портфолио</span>
+      <h2>Мои проекты</h2>
+    </div>
+    <div class="grid">
+      <article class="project" data-reveal style="--d:.05s">
+        <div class="project-media pm-1" data-emoji="🛒">
+          <img src="assets/project1.jpg" alt="E-commerce" loading="lazy" decoding="async" onerror="this.remove()">
+        </div>
+        <div class="info"><h3>E-commerce</h3><p>Маркетплейс с корзиной</p></div>
+      </article>
+      <article class="project" data-reveal style="--d:.13s">
+        <div class="project-media pm-2" data-emoji="🌯">
+          <img src="assets/project2.jpg" alt="Шаурма-бот" loading="lazy" decoding="async" onerror="this.remove()">
+        </div>
+        <div class="info"><h3>Шаурма-бот</h3><p>Телеграм-бот для заказа шаурмы</p></div>
+      </article>
+      <article class="project" data-reveal style="--d:.21s">
+        <div class="project-media pm-3" data-emoji="🎮">
+          <img src="assets/project3.jpg" alt="C++ Engine" loading="lazy" decoding="async" onerror="this.remove()">
+        </div>
+        <div class="info"><h3>C++ Engine</h3><p>Мини-движок для 2D-игр</p></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section id="contact" class="section">
+  <div class="container">
+    <div class="section-head" data-reveal>
+      <span class="label">04 — Контакты</span>
+      <h2>Заказ шаурмы — не дорого.<br><span class="grad">Звони, покупай!</span></h2>
+    </div>
+    <div class="contact-grid">
+      <div class="contact-info" data-reveal style="--d:.08s">
+        <p>Напиши по почте или загляни на GitHub. Отвечаю быстрее, чем остывает шаурма.</p>
+        <a class="contact-link" href="mailto:hello@example.com">
+          <span class="ico">✉️</span>
+          <span>hello@example.com <small>Почта для связи</small></span>
+        </a>
+        <a class="contact-link" href="https://github.com/yarik-ship-it" target="_blank" rel="noopener">
+          <span class="ico">💻</span>
+          <span>yarik-ship-it <small>GitHub</small></span>
+        </a>
+      </div>
+
+      <form id="contactForm" data-reveal style="--d:.16s">
+        <div class="field">
+          <input id="name" type="text" placeholder=" " required>
+          <label for="name">Имя</label>
+        </div>
+        <div class="field">
+          <input id="email" type="email" placeholder=" " required>
+          <label for="email">Email</label>
+        </div>
+        <div class="field">
+          <textarea id="message" placeholder=" " required></textarea>
+          <label for="message">Сообщение</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Отправить <span class="arrow">→</span></button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<footer>© <span id="year"></span> Шаурмист Антон · сделано с любовью к C++ и шаурме</footer>
+
+<div class="toast" id="toast" role="status">Отправлено! 🌯</div>
+
+<noscript><style>[data-reveal]{opacity:1;transform:none}</style></noscript>
+
+<script>
+(function () {
+  'use strict';
+
+  const doc = document.documentElement;
+  doc.classList.add('js');
+
+  document.getElementById('year').textContent = new Date().getFullYear();
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  // ===== Курсор: один слушатель, без rAF-цикла =====
+  const cursor = document.getElementById('cursor');
+  if (finePointer && !reduceMotion && cursor) {
+    let rafId = 0;
+    let cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+
+    window.addEventListener('mousemove', (e) => {
+      cx = e.clientX; cy = e.clientY;
+      if (!rafId) {
+        rafId = requestAnimationFrame(() => {
+          cursor.style.setProperty('--cx', cx + 'px');
+          cursor.style.setProperty('--cy', cy + 'px');
+          rafId = 0;
+        });
+      }
+    }, { passive: true });
+
+    // hover-состояние через делегирование — один слушатель на документ
+    doc.addEventListener('pointerover', (e) => {
+      if (e.target.closest('a, button, input, textarea, .card, .project')) {
+        cursor.classList.add('is-hover');
+      }
+    }, { passive: true });
+    doc.addEventListener('pointerout', (e) => {
+      if (e.target.closest('a, button, input, textarea, .card, .project')) {
+        cursor.classList.remove('is-hover');
+      }
+    }, { passive: true });
+  } else if (cursor) {
+    cursor.remove();
+  }
+
+  // ===== Навигация =====
+  const nav = document.getElementById('nav');
+  let navTicking = false;
+  window.addEventListener('scroll', () => {
+    if (navTicking) return;
+    navTicking = true;
+    requestAnimationFrame(() => {
+      nav.classList.toggle('scrolled', window.scrollY > 20);
+      navTicking = false;
+    });
+  }, { passive: true });
+
+  // ===== Reveal =====
+  const revealEls = document.querySelectorAll('[data-reveal]');
+  if ('IntersectionObserver' in window && !reduceMotion) {
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in');
+          io.unobserve(entry.target);
+        }
+      }
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    revealEls.forEach((el) => io.observe(el));
+  } else {
+    revealEls.forEach((el) => el.classList.add('in'));
+  }
+
+  // ===== Форма =====
+  const form = document.getElementById('contactForm');
+  const toast = document.getElementById('toast');
+  let toastTimer;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+    form.reset();
+  });
+})();
+</script>
+</body>
+</html>
