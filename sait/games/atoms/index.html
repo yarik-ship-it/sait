@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Atoms</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: blue; }
+  canvas { display: block; cursor: crosshair; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+const W = 1920, H = 1080;
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---- Atom / molecule structures ----
+// Atom: x,y,r,m,e,v,i[10],ne,j, uy,ux,el, dragging, con
+function makeAtom(x, y, r, e, ne, j, el) {
+  return {
+    x, y, r, m: 0, e, v: 0, i: new Array(10).fill(0), ne, j,
+    uy: 0, ux: 0, el, dragging: false, con: false
+  };
+}
+
+const atoms = [];
+const mols = [];
+const S = 0.95;
+const g = 0;
+const gap = 20.0;
+let var_ = 0;   // selected element type
+let d = 0;      // molecule counter
+
+// Initial atom (as in C++)
+atoms.push(makeAtom(500, 500, 20, 1, 0, 1, 2.1));
+
+// ---- Textures (images) ----
+// Place Hydrogen.png, Oxygen.png, Carbon.png next to the HTML file.
+const texH = new Image(); texH.src = 'Hydrogen.png';
+const texO = new Image(); texO.src = 'Oxygen.png';
+const texC = new Image(); texC.src = 'Carbon.png';
+
+// ---- Input ----
+const mouse = { x: 0, y: 0, left: false, right: false };
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) mouse.left = true;
+  if (e.button === 2) mouse.right = true;
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) mouse.left = false;
+  if (e.button === 2) mouse.right = false;
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  if (e.key === '1') var_ = 0;
+  if (e.key === '2') var_ = 1;
+  if (e.key === '3') var_ = 2;
+});
+
+// ---- Main loop ----
+let lastTime = performance.now();
+const frameInterval = 1000 / 60;
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (now - lastTime < frameInterval) return;
+  lastTime = now;
+
+  // Right click: add a new atom
+  if (mouse.right) {
+    // emulate IsMouseButtonPressed (edge-triggered)
+  }
+
+  update();
+  draw();
+}
+requestAnimationFrame(loop);
+
+// Track right-click edge so we add one atom per press (like IsMouseButtonPressed)
+let prevRight = false;
+function handleRightClick() {
+  if (mouse.right && !prevRight) {
+    let nb;
+    if (var_ === 0) nb = makeAtom(mouse.x, mouse.y, 20, 1, 0, 1, 2.1);
+    else if (var_ === 1) nb = makeAtom(mouse.x, mouse.y, 30, 6, 2, 2, 3.5);
+    else nb = makeAtom(mouse.x, mouse.y, 35, 4, 4, 4, 2.5);
+    atoms.push(nb);
+  }
+  prevRight = mouse.right;
+}
+
+function update() {
+  handleRightClick();
+
+  for (let c = 0; c < atoms.length; c++) {
+    const a = atoms[c];
+
+    // Dragging
+    if (a.dragging && mouse.left) {
+      a.dragging = true;
+    } else {
+      a.dragging = false;
+    }
+    if (mouse.left) {
+      if (mouse.x < a.x + a.r && mouse.x > a.x - a.r &&
+          mouse.y < a.y + a.r && mouse.y > a.y - a.r) {
+        a.dragging = true;
+      }
+    }
+
+    if (a.dragging) {
+      a.ux = mouse.x - a.x;
+      a.uy = mouse.y - a.y;
+      a.x = mouse.x;
+      a.y = mouse.y;
+    } else {
+      a.ux = a.ux * S;
+      a.uy = (a.uy + g) * S;
+
+      if (a.x - a.r + a.ux < 0) {
+        a.x = a.r;
+        a.ux = (1 - a.ux) * 0.7;
+      } else if (a.x + a.r + a.ux > W) {
+        a.x = W - a.r;
+        a.ux = (1 - a.ux) * 0.7;
+      } else {
+        a.x += a.ux | 0;
+      }
+
+      if (a.y + a.r + a.uy > H) {
+        a.y = H - a.r;
+        a.uy = (1 - a.uy) * 0.7;
+      } else if (a.y - a.r + a.uy < 0) {
+        a.y = a.r;
+        a.uy = (1 - a.uy) * 0.7;
+      } else {
+        a.y += a.uy | 0;
+      }
+    }
+
+    // Collision with other atoms
+    for (let j = c + 1; j < atoms.length; j++) {
+      const b = atoms[j];
+
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const rsum = a.r + b.r + gap;
+      const dist2 = dx * dx + dy * dy;
+      if (dist2 < 0.0001) continue;
+      const dist = Math.sqrt(dist2);
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const F = 0.001 * (dist - gap);
+
+      if (dist < a.r * 10) {
+        a.ux += F * nx;
+        a.uy += F * ny;
+        b.ux -= F * nx;
+        b.uy -= F * ny;
+      }
+
+      if (dist2 > rsum * rsum) continue;
+
+      // Molecule bonding
+      if (dist < (a.r + b.r) * 1.5) {
+        const sameElem = (a.el === b.el && a.e === b.e && !a.con && !b.con);
+        const ionic = ((a.ne !== 0 && b.e !== 0 && a.el !== b.el) ||
+                       (a.e !== 0 && b.ne !== 0 && a.el !== b.el));
+        if (a.v < a.j && b.v < b.j && (sameElem || ionic)) {
+
+          if (!a.con && !b.con) {
+            d++;
+            const m = { e: a.e + b.e, ne: a.ne + b.ne, at: new Array(10).fill(0), k: 2 };
+            m.at[0] = a.r;
+            m.at[1] = b.r;
+            mols.push(m);
+            a.m = d;
+            b.m = d;
+          } else if (a.con && !b.con) {
+            b.m = a.m;
+            if (a.m > 0 && a.m <= mols.length) {
+              const mm = mols[a.m - 1];
+              mm.at[mm.k] = b.r;
+              mm.ne += b.ne;
+              mm.e += b.e;
+              mm.k++;
+            }
+          } else if (b.con && !a.con) {
+            a.m = b.m;
+            if (b.m > 0 && b.m <= mols.length) {
+              const mm = mols[b.m - 1];
+              mm.at[mm.k] = a.r;
+              mm.ne += a.ne;
+              mm.e += a.e;
+              mm.k++;
+            }
+          }
+
+          b.i[b.v] = c;
+          a.i[a.v] = j;
+          b.v++;
+          a.v++;
+          b.con = true;
+          a.con = true;
+
+          if (a.el !== b.el && a.e !== b.e) {
+            if (a.el > b.el) {
+              a.e += b.e;
+              if (a.e > 8) {
+                b.e = a.e - 8;
+                a.e -= b.e;
+              } else {
+                b.e = 0;
+              }
+              a.ne = 8 - a.e;
+              b.ne = 8 - b.e;
+            } else {
+              b.e += a.e;
+              if (b.e > 8) {
+                a.e = b.e - 8;
+                b.e -= a.e;
+              } else {
+                a.e = 0;
+              }
+              b.ne = 8 - b.e;
+              a.ne = 8 - a.e;
+            }
+            console.log("1");
+          } else if (a.el === b.el && a.e === b.e && !a.con && !b.con) {
+            const cc = a.e + b.e;
+            a.e = cc / 2;
+            b.e = cc / 2;
+            console.log("2");
+          }
+          console.log("3");
+        }
+      }
+
+      const overlap = rsum - dist;
+      a.x -= (nx * overlap * 0.5) | 0;
+      a.y -= (ny * overlap * 0.5) | 0;
+      b.x += (nx * overlap * 0.5) | 0;
+      b.y += (ny * overlap * 0.5) | 0;
+
+      const rvx = b.ux - a.ux;
+      const rvy = b.uy - a.uy;
+      const vn = rvx * nx + rvy * ny;
+      if (vn > 0) continue;
+
+      const e = 0.8;
+      const jimp = -(1 + e) * vn / 2.0;
+
+      a.ux -= jimp * nx;
+      a.uy -= jimp * ny;
+      b.ux += jimp * nx;
+      b.uy += jimp * ny;
+    }
+
+    // Bond spring force
+    if (atoms[c].con) {
+      if (atoms[c].v > atoms[c].j) {
+        atoms[c].con = false;
+        for (let t = 0; t < atoms[c].v; t++) atoms[c].i[t] = 0;
+      }
+      for (let t = 0; t < atoms[c].v; t++) {
+        const b = atoms[atoms[c].i[t]];
+        if (!b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist2 = dx * dx + dy * dy;
+        if (dist2 < 0.0001) continue;
+        const dist = Math.sqrt(dist2);
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const F = 0.02 * (dist - gap);
+        a.ux += F * nx;
+        a.uy += F * ny;
+        b.ux -= F * nx;
+        b.uy -= F * ny;
+      }
+    }
+  }
+}
+
+function draw() {
+  ctx.fillStyle = 'blue';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (let c = 0; c < atoms.length; c++) {
+    const a = atoms[c];
+
+    // Draw bonds
+    if (a.con) {
+      for (let t = 0; t < a.v; t++) {
+        const b = atoms[a.i[t]];
+        if (!b) continue;
+        ctx.strokeStyle = 'red';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
+
+    // Draw atom texture
+    let tex = null;
+    if (a.r === 20) tex = texH;
+    else if (a.r === 30) tex = texO;
+    else if (a.r === 35) tex = texC;
+    if (tex && tex.complete && tex.naturalWidth > 0) {
+      ctx.drawImage(tex, a.x - a.r, a.y - a.r);
+    } else {
+      // Fallback circle if image not loaded
+      ctx.fillStyle = a.r === 20 ? 'white' : (a.r === 30 ? 'red' : 'gray');
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Draw electron count
+    ctx.fillStyle = 'black';
+    ctx.font = '9px sans-serif';
+    ctx.fillText(String(a.e), a.x, a.y + a.r / 2);
+  }
+}
+</script>
+</body>
+</html>

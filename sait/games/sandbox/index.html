@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>SandBox</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #000;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+  }
+  canvas {
+    display: block;
+    cursor: none;
+    width: 100vw;
+    height: 100vh;
+    object-fit: contain;
+    background: #000;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="1920" height="1080"></canvas>
+<script>
+"use strict";
+
+// ====== Константы (как в C++) ======
+const SCREEN_W = 1920;
+const SCREEN_H = 1080;
+const CELL = 10;
+const COLS = 192;   // screenWidth / 10
+const ROWS = 108;   // screenHeight / 10
+
+// ====== Структуры ======
+const pixels = new Array(COLS);
+for (let x = 0; x < COLS; x++) {
+  pixels[x] = new Array(ROWS);
+  for (let y = 0; y < ROWS; y++) {
+    pixels[x][y] = { color: { r: 0, g: 0, b: 0, a: 0 }, id: 0 };
+  }
+}
+
+let ocup_pixs = [];
+
+// ====== Цвета ======
+const sandColors = [
+  { r: 245, g: 230, b: 163, a: 255 },
+  { r: 240, g: 208, b: 96,  a: 255 },
+  { r: 232, g: 200, b: 74,  a: 255 },
+  { r: 212, g: 168, b: 48,  a: 255 },
+  { r: 196, g: 144, b: 40,  a: 255 }
+];
+const stoneColors = [
+  { r: 200, g: 200, b: 200, a: 255 },
+  { r: 168, g: 168, b: 168, a: 255 },
+  { r: 136, g: 136, b: 136, a: 255 },
+  { r: 104, g: 104, b: 104, a: 255 },
+  { r: 72,  g: 72,  b: 72,  a: 255 }
+];
+const waterColors = [
+  { r: 77, g: 184, b: 217, a: 255 },
+  { r: 63, g: 168, b: 201, a: 255 }
+];
+
+// ====== Состояние ======
+let chousen_pix = 1;
+let pix_Color = { r: 0, g: 0, b: 0, a: 255 };
+let time_stop = false;
+
+// ====== Ввод ======
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let mouseX = 0, mouseY = 0;
+let mouseLeft = false, mouseRight = false;
+let spacePressed = false;
+
+// Пересчёт координат мыши в координаты канваса 1920x1080
+function updateMouse(e) {
+  const rect = canvas.getBoundingClientRect();
+  // canvas растянут на весь экран (object-fit: contain), но проще:
+  // переводим из CSS-пикселей в пиксели буфера 1920x1080
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  mouseX = Math.round((e.clientX - rect.left) * scaleX);
+  mouseY = Math.round((e.clientY - rect.top) * scaleY);
+}
+
+canvas.addEventListener("mousemove", updateMouse);
+
+canvas.addEventListener("mousedown", (e) => {
+  updateMouse(e);
+  if (e.button === 0) mouseLeft = true;
+  if (e.button === 2) mouseRight = true;
+});
+
+canvas.addEventListener("mouseup", (e) => {
+  if (e.button === 0) mouseLeft = false;
+  if (e.button === 2) mouseRight = false;
+});
+
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") {
+    if (!e.repeat) spacePressed = true;
+    e.preventDefault();
+  }
+});
+
+// ====== Утилиты ======
+function GetRandomValue(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function idAt(x, y) {
+  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return -1;
+  return pixels[x][y].id;
+}
+
+// ====== Игровой цикл ======
+let lastTime = performance.now();
+const frameInterval = 1000 / 60;
+let accumulator = 0;
+
+function frame(now) {
+  const dt = now - lastTime;
+  lastTime = now;
+  accumulator += dt;
+  if (accumulator > 200) accumulator = 200;
+
+  while (accumulator >= frameInterval) {
+    update();
+    accumulator -= frameInterval;
+  }
+
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ====== update() ======
+function update() {
+  // --- создание блоков по нажатию кнопки ---
+  if (mouseLeft) {
+    let pixelx = mouseX;
+    let pixely = mouseY;
+
+    if (pixely > 100) {
+      pixelx = Math.floor(pixelx / 10);
+      pixely = Math.floor(pixely / 10);
+
+      if (pixelx >= 0 && pixelx < COLS && pixely >= 0 && pixely < ROWS) {
+        if (pixels[pixelx][pixely].id !== chousen_pix) {
+          if (chousen_pix === 1) pix_Color = sandColors[GetRandomValue(0, 4)];
+          if (chousen_pix === 2) pix_Color = waterColors[GetRandomValue(0, 1)];
+          if (chousen_pix === 3) pix_Color = stoneColors[GetRandomValue(0, 4)];
+          if (chousen_pix === 4) pix_Color = { r: 10, g: 10, b: 10, a: 255 };
+          if (chousen_pix === 61 || chousen_pix === 62) {
+            pix_Color = { r: 72, g: 72, b: 72, a: 255 };
+          }
+          pixels[pixelx][pixely].color = pix_Color;
+          pixels[pixelx][pixely].id = chousen_pix;
+          ocup_pixs.push({ x: pixelx, y: pixely });
+        }
+      }
+    } else {
+      if (pixelx > 30 && pixelx < 130 && pixely > 20 && pixely < 70) chousen_pix = 1;
+      if (pixelx > 150 && pixelx < 250 && pixely > 20 && pixely < 70) chousen_pix = 2;
+      if (pixelx > 270 && pixelx < 370 && pixely > 20 && pixely < 70) chousen_pix = 3;
+      if (pixelx > 390 && pixelx < 490 && pixely > 20 && pixely < 70) chousen_pix = 4;
+    }
+  }
+
+  if (mouseRight) {
+    let pixelx = mouseX;
+    let pixely = mouseY;
+
+    if (pixely > 100) {
+      pixelx = Math.floor(pixelx / 10);
+      pixely = Math.floor(pixely / 10);
+      if (pixelx >= 0 && pixelx < COLS && pixely >= 0 && pixely < ROWS) {
+        pixels[pixelx][pixely].id = 0;
+      }
+    } else {
+      if (pixelx > 30 && pixelx < 130 && pixely > 20 && pixely < 70) chousen_pix = 61;
+      if (pixelx > 150 && pixelx < 250 && pixely > 20 && pixely < 70) chousen_pix = 62;
+    }
+  }
+
+  if (spacePressed) {
+    spacePressed = false;
+    time_stop = !time_stop;
+  }
+
+  // --- физика блоков ---
+  for (let i = 0; i < ocup_pixs.length && !time_stop; i++) {
+    const ox = ocup_pixs[i].x;
+    const oy = ocup_pixs[i].y;
+
+    // защита от битых координат
+    if (ox < 0 || ox >= COLS || oy < 0 || oy >= ROWS) {
+      ocup_pixs.splice(i, 1);
+      i--;
+      continue;
+    }
+
+    const id = pixels[ox][oy].id;
+    if (id === 0) {
+      ocup_pixs.splice(i, 1);
+      i--;
+      continue;
+    }
+
+    // 61 — сыпучий песок
+    if (id === 61) {
+      if (oy + 1 < ROWS && pixels[ox][oy + 1].id === 0) {
+        pixels[ox][oy + 1].color = sandColors[GetRandomValue(0, 4)];
+        pixels[ox][oy + 1].id = 1;
+        ocup_pixs.push({ x: ox, y: oy + 1 });
+      }
+    }
+    // 62 — сыпучая вода
+    else if (id === 62) {
+      if (oy + 1 < ROWS && pixels[ox][oy + 1].id === 0) {
+        pixels[ox][oy + 1].color = waterColors[GetRandomValue(0, 1)];
+        pixels[ox][oy + 1].id = 2;
+        ocup_pixs.push({ x: ox, y: oy + 1 });
+      }
+    }
+    // всё остальное, кроме камня (3) и void (4)
+    else if (id !== 3 && id !== 4) {
+
+      // касание void
+      if (idAt(ox, oy + 1) === 4 || idAt(ox - 1, oy + 1) === 4 || idAt(ox + 1, oy + 1) === 4) {
+        pixels[ox][oy].id = 0;
+        ocup_pixs.splice(i, 1);
+        i--;
+        continue;
+      }
+
+      // вода рядом с void
+      if (id === 2 && (
+          idAt(ox, oy + 1) === 4 || idAt(ox - 1, oy + 1) === 4 || idAt(ox + 1, oy + 1) === 4 ||
+          idAt(ox + 1, oy) === 4 || idAt(ox - 1, oy) === 4)) {
+        pixels[ox][oy].id = 0;
+        ocup_pixs.splice(i, 1);
+        i--;
+        continue;
+      }
+
+      // падение вниз
+      if (oy + 1 < ROWS && pixels[ox][oy + 1].id === 0) {
+        pixels[ox][oy + 1].id = pixels[ox][oy].id;
+        pixels[ox][oy].id = 0;
+        pixels[ox][oy + 1].color = pixels[ox][oy].color;
+        pixels[ox][oy].color = { r: 0, g: 0, b: 0, a: 0 };
+        ocup_pixs[i].y = oy + 1;
+      }
+      // вниз-влево
+      else if (ox - 1 >= 0 && oy + 1 < ROWS && pixels[ox - 1][oy + 1].id === 0) {
+        pixels[ox - 1][oy + 1].id = pixels[ox][oy].id;
+        pixels[ox][oy].id = 0;
+        pixels[ox - 1][oy + 1].color = pixels[ox][oy].color;
+        pixels[ox][oy].color = { r: 0, g: 0, b: 0, a: 0 };
+        ocup_pixs[i].y = oy + 1;
+        ocup_pixs[i].x = ox - 1;
+      }
+      // вниз-вправо
+      else if (ox + 1 < COLS && oy + 1 < ROWS && pixels[ox + 1][oy + 1].id === 0) {
+        pixels[ox + 1][oy + 1].id = pixels[ox][oy].id;
+        pixels[ox][oy].id = 0;
+        pixels[ox + 1][oy + 1].color = pixels[ox][oy].color;
+        pixels[ox][oy].color = { r: 0, g: 0, b: 0, a: 0 };
+        ocup_pixs[i].y = oy + 1;
+        ocup_pixs[i].x = ox + 1;
+      }
+      // падение в воду (песок)
+      else if (oy + 1 < ROWS && pixels[ox][oy + 1].id === 2 && pixels[ox][oy].id === 1) {
+        pixels[ox][oy + 1].id = pixels[ox][oy].id;
+        pixels[ox][oy].id = 2;
+        pixels[ox][oy + 1].color = pixels[ox][oy].color;
+        pixels[ox][oy].color = waterColors[GetRandomValue(0, 1)];
+        ocup_pixs.push({ x: ox, y: oy + 1 });
+      }
+      else if (ox - 1 >= 0 && oy + 1 < ROWS && pixels[ox - 1][oy + 1].id === 2 && pixels[ox][oy].id === 1) {
+        pixels[ox - 1][oy + 1].id = pixels[ox][oy].id;
+        pixels[ox][oy].id = 2;
+        pixels[ox - 1][oy + 1].color = pixels[ox][oy].color;
+        pixels[ox][oy].color = waterColors[GetRandomValue(0, 1)];
+        ocup_pixs.push({ x: ox - 1, y: oy + 1 });
+      }
+      else if (ox + 1 < COLS && oy + 1 < ROWS && pixels[ox + 1][oy + 1].id === 2 && pixels[ox][oy].id === 1) {
+        pixels[ox + 1][oy + 1].id = pixels[ox][oy].id;
+        pixels[ox][oy].id = 2;
+        pixels[ox + 1][oy + 1].color = pixels[ox][oy].color;
+        pixels[ox][oy].color = waterColors[GetRandomValue(0, 1)];
+        ocup_pixs.push({ x: ox + 1, y: oy + 1 });
+      }
+      // вода растекается
+      else if (id === 2) {
+        if (rand() % 2 === 0) {
+          if (ox + 1 < COLS && pixels[ox + 1][oy].id === 0) {
+            pixels[ox + 1][oy].id = pixels[ox][oy].id;
+            pixels[ox][oy].id = 0;
+            pixels[ox + 1][oy].color = pixels[ox][oy].color;
+            pixels[ox][oy].color = { r: 0, g: 0, b: 0, a: 0 };
+            ocup_pixs[i].x = ox + 1;
+          } else if (ox - 1 >= 0 && pixels[ox - 1][oy].id === 0) {
+            pixels[ox - 1][oy].id = pixels[ox][oy].id;
+            pixels[ox][oy].id = 0;
+            pixels[ox - 1][oy].color = pixels[ox][oy].color;
+            pixels[ox][oy].color = { r: 0, g: 0, b: 0, a: 0 };
+            ocup_pixs[i].x = ox - 1;
+          }
+        } else {
+          if (ox - 1 >= 0 && pixels[ox - 1][oy].id === 0) {
+            pixels[ox - 1][oy].id = pixels[ox][oy].id;
+            pixels[ox][oy].id = 0;
+            pixels[ox - 1][oy].color = pixels[ox][oy].color;
+            pixels[ox][oy].color = { r: 0, g: 0, b: 0, a: 0 };
+            ocup_pixs[i].x = ox - 1;
+          } else if (ox + 1 < COLS && pixels[ox + 1][oy].id === 0) {
+            pixels[ox + 1][oy].id = pixels[ox][oy].id;
+            pixels[ox][oy].id = 0;
+            pixels[ox + 1][oy].color = pixels[ox][oy].color;
+            pixels[ox][oy].color = { r: 0, g: 0, b: 0, a: 0 };
+            ocup_pixs[i].x = ox + 1;
+          }
+        }
+      }
+    }
+  }
+}
+
+// ====== render() ======
+function render() {
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+
+  // подсветка клетки под курсором
+  if (mouseY > 0) {
+    ctx.fillStyle = "white";
+    ctx.fillRect(Math.floor(mouseX / 10) * 10, Math.floor(mouseY / 10) * 10, 10, 10);
+  }
+
+  // блоки
+  for (let i = 0; i < ocup_pixs.length; i++) {
+    const p = ocup_pixs[i];
+    if (p.x < 0 || p.x >= COLS || p.y < 0 || p.y >= ROWS) {
+      ocup_pixs.splice(i, 1);
+      i--;
+      continue;
+    }
+    const px = pixels[p.x][p.y];
+    if (px.id !== 0) {
+      const c = px.color;
+      ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},${c.a / 255})`;
+      ctx.fillRect(p.x * 10, p.y * 10, 10, 10);
+    } else {
+      ocup_pixs.splice(i, 1);
+      i--;
+    }
+  }
+
+  // панель
+  ctx.fillStyle = "rgb(200,200,200)";
+  ctx.fillRect(0, 0, 1920, 100);
+
+  // SAND
+  ctx.fillStyle = "rgb(212,168,48)";
+  ctx.fillRect(30, 20, 100, 50);
+  if (chousen_pix === 1) {
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(29, 19, 101, 51);
+  }
+  ctx.fillStyle = "black";
+  ctx.font = "30px Arial";
+  ctx.textBaseline = "top";
+  ctx.fillText("SAND", 40, 30);
+
+  // WATR
+  ctx.fillStyle = "rgb(77,184,217)";
+  ctx.fillRect(150, 20, 100, 50);
+  if (chousen_pix === 2) {
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(149, 19, 101, 51);
+  }
+  ctx.fillStyle = "black";
+  ctx.fillText("WATR", 160, 30);
+
+  // STON
+  ctx.fillStyle = "rgb(136,136,136)";
+  ctx.fillRect(270, 20, 100, 50);
+  if (chousen_pix === 3) {
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(269, 19, 101, 51);
+  }
+  ctx.fillStyle = "black";
+  ctx.fillText("STON", 280, 30);
+
+  // VOID
+  if (chousen_pix === 4) {
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(389, 19, 101, 51);
+    ctx.fillStyle = "black";
+    ctx.fillText("VOID", 400, 30);
+  } else {
+    ctx.fillStyle = "black";
+    ctx.fillRect(389, 20, 100, 50);
+    ctx.fillStyle = "white";
+    ctx.fillText("VOID", 400, 30);
+  }
+}
+
+// ====== Аналог rand() ======
+function rand() {
+  return Math.floor(Math.random() * 32768);
+}
+
+// ====== Старт ======
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

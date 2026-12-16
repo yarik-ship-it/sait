@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Life</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: black;
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+const W = 1920, H = 1080;
+
+// Game state arrays (flat Uint8Array for speed)
+let life = new Uint8Array(W * H);
+let next = new Uint8Array(W * H);
+
+// Simulation mode: false = edit/draw, true = run (toggled with F1)
+let but = false;
+
+// Camera state (mimics raylib Camera2D)
+const camera = {
+  zoom: 1.0,
+  offsetX: 0,   // screen-space offset
+  offsetY: 0,
+  targetX: W / 2,
+  targetY: H / 2
+};
+const minZoom = 1.0;
+const maxZoom = 10.0;
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+// Resize canvas to window size (like raylib window)
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  camera.offsetX = canvas.width / 2;
+  camera.offsetY = canvas.height / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Convert screen coords to world coords (equivalent to GetScreenToWorld2D)
+function screenToWorld(sx, sy) {
+  return {
+    x: (sx - camera.offsetX) / camera.zoom + camera.targetX,
+    y: (sy - camera.offsetY) / camera.zoom + camera.targetY
+  };
+}
+
+// Mouse state
+const mouse = { x: 0, y: 0, left: false, right: false };
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) mouse.left = true;
+  if (e.button === 2) mouse.right = true;
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) mouse.left = false;
+  if (e.button === 2) mouse.right = false;
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// Wheel zoom (exponential, zoom toward mouse)
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const wheel = -Math.sign(e.deltaY); // raylib: positive = up/zoom in
+  if (wheel === 0) return;
+
+  const mouseWorld = screenToWorld(mouse.x, mouse.y);
+  camera.offsetX = mouse.x;
+  camera.offsetY = mouse.y;
+  camera.targetX = mouseWorld.x;
+  camera.targetY = mouseWorld.y;
+
+  const scale = 0.2 * wheel;
+  let newZoom = Math.exp(Math.log(camera.zoom) + scale);
+  if (newZoom <= minZoom) newZoom = minZoom;
+  else if (newZoom >= maxZoom) newZoom = maxZoom;
+  camera.zoom = newZoom;
+}, { passive: false });
+
+// F1 toggles simulation
+window.addEventListener('keydown', e => {
+  if (e.key === 'F1') {
+    e.preventDefault();
+    but = !but;
+  }
+});
+
+// Draw the grid of live cells (world space -> screen space)
+function drawCells() {
+  ctx.fillStyle = 'black';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const z = camera.zoom;
+  const ox = camera.offsetX - camera.targetX * z;
+  const oy = camera.offsetY - camera.targetY * z;
+
+  // Visible world rectangle
+  const x0 = Math.max(0, Math.floor(-ox / z) - 1);
+  const y0 = Math.max(0, Math.floor(-oy / z) - 1);
+  const x1 = Math.min(W - 1, Math.ceil((canvas.width - ox) / z) + 1);
+  const y1 = Math.min(H - 1, Math.ceil((canvas.height - oy) / z) + 1);
+
+  ctx.fillStyle = 'white';
+  const size = z; // pixel size in screen space
+
+  for (let x = x0; x <= x1; x++) {
+    for (let y = y0; y <= y1; y++) {
+      if (life[x + y * W]) {
+        ctx.fillRect(ox + x * z, oy + y * z, size, size);
+      }
+    }
+  }
+}
+
+// One simulation step
+function step() {
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) {
+      let neigh = 0;
+      const i = x + y * W;
+
+      if (x > 0 && y > 0 && life[(x - 1) + (y - 1) * W]) neigh++;
+      if (y > 0 && life[x + (y - 1) * W]) neigh++;
+      if (x + 1 < W && y > 0 && life[(x + 1) + (y - 1) * W]) neigh++;
+      if (x > 0 && life[(x - 1) + y * W]) neigh++;
+      if (x > 0 && y + 1 < H && life[(x - 1) + (y + 1) * W]) neigh++;
+      if (y + 1 < H && life[x + (y + 1) * W]) neigh++;
+      if (x + 1 < W && y + 1 < H && life[(x + 1) + (y + 1) * W]) neigh++;
+      if (x + 1 < W && life[(x + 1) + y * W]) neigh++;
+
+      if (life[i]) next[i] = (neigh === 2 || neigh === 3) ? 1 : 0;
+      else         next[i] = (neigh === 3) ? 1 : 0;
+    }
+  }
+  // Swap buffers
+  const tmp = life;
+  life = next;
+  next = tmp;
+}
+
+// Main loop (~60 FPS)
+let lastTime = performance.now();
+const frameInterval = 1000 / 60;
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (now - lastTime < frameInterval) return;
+  lastTime = now;
+
+  if (!but) {
+    // Edit mode: paint with mouse
+    if (mouse.left) {
+      const w = screenToWorld(mouse.x, mouse.y);
+      const wx = Math.floor(w.x), wy = Math.floor(w.y);
+      if (wx >= 0 && wx < W && wy >= 0 && wy < H) {
+        life[wx + wy * W] = 1;
+      }
+    }
+    if (mouse.right) {
+      const w = screenToWorld(mouse.x, mouse.y);
+      const wx = Math.floor(w.x), wy = Math.floor(w.y);
+      if (wx >= 0 && wx < W && wy >= 0 && wy < H) {
+        life[wx + wy * W] = 0;
+      }
+    }
+    drawCells();
+  } else {
+    step();
+    drawCells();
+  }
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
