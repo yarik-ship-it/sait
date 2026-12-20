@@ -17,8 +17,8 @@
 <body>
 <canvas id="c" width="1920" height="1080"></canvas>
 <div id="hud">
-  1-7: выбрать атом &nbsp; Q: молекула H₂O &nbsp; D: удалить связь<br>
-  ПКМ / E: добавить атом &nbsp; ЛКМ: перетащить
+  1-7: атом &nbsp; Q: H₂O &nbsp; D: разорвать связь<br>
+  ПКМ / E: добавить &nbsp; ЛКМ: перетащить
 </div>
 <script>
 (() => {
@@ -29,10 +29,24 @@ const ctx = canvas.getContext("2d");
 const W = 1920, H = 1080;
 
 // ---------- Константы ----------
-const g = 0;
 const S = 0.85;
 const r = 20;
 const gap = 10.0;
+
+// ---------- Загрузка моделек (аналог LoadTexture) ----------
+const tex = {};
+function loadTex(name, file) {
+  const img = new Image();
+  img.src = file;
+  tex[name] = img;
+}
+loadTex("h",  "Hydrogen.png");
+loadTex("he", "He.png");
+loadTex("l",  "Litii.png");
+loadTex("o",  "Oxygen.png");
+loadTex("c",  "Carbon.png");
+loadTex("f",  "Ftor.png");
+loadTex("n",  "N.png");
 
 // ---------- Структуры ----------
 function makeAtom() {
@@ -57,7 +71,7 @@ function makeMol() {
 let atoms = [];
 let mols = [];
 let varType = 0;
-let d = 0; // количество молекул
+let d = 0;
 
 // ---------- Ввод ----------
 const keys = {};
@@ -127,7 +141,6 @@ function addAtomAtMouse() {
     setAtomProps(nb, varType);
     atoms.push(nb);
   } else {
-    // H2O молекула
     d++;
     for (let t = 0; t < 2; t++) {
       const nb = makeAtom();
@@ -154,9 +167,7 @@ function addAtomAtMouse() {
     mm.e = atoms[n-1].e + atoms[n-2].e + atoms[n-3].e;
     mm.ne = atoms[n-1].ne + atoms[n-2].ne + atoms[n-3].ne;
     mm.at[0] = n-1; mm.at[1] = n-2; mm.at[2] = n-3;
-    mm.se = 0;
-    mm.timeleft = 1000;
-    mm.electr = 0;
+    mm.se = 0; mm.timeleft = 1000; mm.electr = 0;
     mols.push(mm);
     atoms[n-1].m = d;
     atoms[n-2].m = d;
@@ -164,42 +175,18 @@ function addAtomAtMouse() {
   }
 }
 
-// ---------- Цвета атомов ----------
-function atomColor(a) {
-  if (a.r === 14) return "#c8c8ff"; // He
-  if (a.r === 20) return "#ffffff"; // H
-  if (a.r === 24) return "#ff6b6b"; // Li
-  if (a.r === 30) return "#444444"; // C
-  if (a.r === 34) return "#4a6bff"; // N
-  if (a.r === 35) return "#ff2a2a"; // O
-  if (a.r === 40) return "#9dff5a"; // F
-  return "#888";
-}
-function atomLabel(a) {
-  if (a.r === 14) return "He";
-  if (a.r === 20) return "H";
-  if (a.r === 24) return "Li";
-  if (a.r === 30) return "C";
-  if (a.r === 34) return "N";
-  if (a.r === 35) return "O";
-  if (a.r === 40) return "F";
-  return "?";
-}
-
-// ---------- Основной цикл ----------
+// ---------- Обновление (порт C++ физики) ----------
 function update() {
-  // Добавление атомов
   if (mouse.rightPressed || keys["KeyE"]) {
     addAtomAtMouse();
     mouse.rightPressed = false;
   }
 
-  // Перетаскивание и физика
   for (let c = 0; c < atoms.length; c++) {
     const a = atoms[c];
 
     if (a.dragging && mouse.left) {
-      // ок
+      a.dragging = true;
     } else {
       a.dragging = false;
     }
@@ -220,14 +207,13 @@ function update() {
       a.ux *= S;
       if (a.x - a.r + a.ux < 0) { a.x = a.r; a.ux = -a.ux * S; }
       else if (a.x + a.r + a.ux > W) { a.x = W - a.r; a.ux = -a.ux * S; }
-      else a.x += a.ux;
+      else a.x += Math.trunc(a.ux);
 
       if (a.y + a.r + a.uy > H) { a.y = H - a.r; a.uy = -a.uy * S; }
       else if (a.y - a.r + a.uy < 0) { a.y = a.r; a.uy = -a.uy * S; }
-      else a.y += a.uy;
+      else a.y += Math.trunc(a.uy);
     }
 
-    // Коллизии с остальными
     for (let j = c + 1; j < atoms.length; j++) {
       const b = atoms[j];
       let dx = b.x - a.x;
@@ -241,14 +227,13 @@ function update() {
 
       // Притяжение
       if (a.m !== b.m || a.m === 0) {
-        const distSafe = dist < 1 ? 1 : dist;
-        let sigma_px = ((a.o + b.o) * 0.5) * 40;
+        const distSafe = (dist < 1.0) ? 1.0 : dist;
+        let sigma_px = ((a.o + b.o) * 0.5) * 40.0;
         let s = 1;
-        const condBond = (dist + a.r + b.r < 200 && a.v < a.j && b.v < b.j &&
-          ((a.el === b.el && a.e === b.e && a.se === 0 && b.se === 0) ||
-           (a.ne !== 0 && b.e !== 0 && a.el > b.el) ||
-           (a.e !== 0 && b.ne !== 0 && a.el < b.el)));
-        if (condBond) {
+        if (a.v < a.j && b.v < b.j &&
+            (((a.el === b.el && a.e === b.e && a.v < a.j && b.v < b.j)) ||
+             ((a.ne !== 0 && b.e !== 0 && a.el > b.el) ||
+              (a.e !== 0 && b.ne !== 0 && a.el < b.el)))) {
           sigma_px = ((a.o + b.o) / 2) * 21;
           s = 21;
         }
@@ -256,30 +241,29 @@ function update() {
         const sr6 = sr*sr*sr*sr*sr*sr;
         const sr12 = sr6 * sr6;
         const E = Math.sqrt(a.E * b.E);
-        let F = 24 * E * ((2*sr12) - sr6) / (distSafe / s);
+        let F = 24 * E * ((2 * sr12) - sr6) / (distSafe / s);
         const Fmax = 10;
         if (F > Fmax) F = Fmax;
         if (F < -Fmax) F = -Fmax;
-        if (nx > 0) { a.ux -= F / a.mass; b.ux += F / b.mass; }
-        else        { a.ux += F / a.mass; b.ux -= F / b.mass; }
-        if (ny > 0) { a.uy -= F / a.mass; b.uy += F / b.mass; }
-        else        { a.uy += F / a.mass; b.uy -= F / b.mass; }
+        if (nx > 0) { a.ux -= (F / a.mass); b.ux += (F / b.mass); }
+        else        { a.ux += (F / a.mass); b.ux -= (F / b.mass); }
+        if (ny > 0) { a.uy -= (F / a.mass); b.uy += (F / b.mass); }
+        else        { a.uy += (F / a.mass); b.uy -= (F / b.mass); }
       }
 
-      // Соединение в молекулы
-      let bonded = false;
+      // Соединение
+      let skip = false;
       if (dist < (a.r + b.r + 20)) {
-        const canBond = (a.v < a.j && b.v < b.j &&
-          ((a.el === b.el && a.e === b.e && a.v < a.j && b.v < b.j) ||
-           (a.ne !== 0 && b.e !== 0 && a.el > b.el) ||
-           (a.e !== 0 && b.ne !== 0 && a.el < b.el)));
+        if (a.v < a.j && b.v < b.j &&
+            (((a.el === b.el && a.e === b.e && a.v < a.j && b.v < b.j)) ||
+             ((a.ne !== 0 && b.e !== 0 && a.el > b.el) ||
+              (a.e !== 0 && b.ne !== 0 && a.el < b.el)))) {
 
-        if (canBond) {
-          let already = false;
-          for (let o = 0; o < 30; o++) if (a.i[o] === j) { already = true; break; }
-          let skip = already;
-          if (!skip && a.con && b.con && a.m > 0 && b.m > 0 &&
-              mols[a.m-1].se + mols[b.m-1].se + 6 > 8 && a.r === b.r) {
+          for (let o = 0; o < 30; o++) {
+            if (a.i[o] === j) { skip = true; break; }
+          }
+          if (!skip && a.con && b.con &&
+              mols[a.m - 1].se + mols[b.m - 1].se + 6 > 8 && a.r === b.r) {
             skip = true;
           }
 
@@ -299,7 +283,7 @@ function update() {
             } else if (a.con && !b.con) {
               b.m = a.m;
               if (a.m > 0 && a.m <= mols.length) {
-                const mm = mols[a.m-1];
+                const mm = mols[a.m - 1];
                 mm.at[mm.k] = j;
                 mm.ne += b.ne;
                 mm.e += b.e;
@@ -308,7 +292,7 @@ function update() {
             } else if (b.con && !a.con) {
               a.m = b.m;
               if (b.m > 0 && b.m <= mols.length) {
-                const mm = mols[b.m-1];
+                const mm = mols[b.m - 1];
                 mm.at[mm.k] = c;
                 mm.ne += a.ne;
                 mm.e += a.e;
@@ -316,7 +300,7 @@ function update() {
               }
             } else if (b.con && a.con && a.m > 0 && a.m !== b.m) {
               const re = a.m - 1;
-              const mb = mols[b.m-1];
+              const mb = mols[b.m - 1];
               const ma = mols[re];
               for (let w = 0; w < ma.k; w++) {
                 mb.at[mb.k] = ma.at[w];
@@ -338,50 +322,59 @@ function update() {
             if (a.el !== b.el) {
               if (a.el > b.el) {
                 a.e += b.e;
-                if (a.e > a.er) { b.e = a.e - a.er; a.e -= b.e; }
-                else b.e = 0;
+                if (a.e > a.er) {
+                  b.e = a.e - a.er;
+                  a.e -= b.e;
+                } else {
+                  b.e = 0;
+                }
                 a.ne = a.er - a.e;
                 b.ne = b.er - b.e;
               } else {
                 b.e += a.e;
-                if (b.e > b.er) { a.e = b.e - b.er; b.e -= a.e; }
-                else a.e = 0;
+                if (b.e > b.er) {
+                  a.e = b.e - b.er;
+                  b.e -= a.e;
+                } else {
+                  a.e = 0;
+                }
                 b.ne = b.er - b.e;
                 a.ne = a.er - a.e;
               }
               const newChargeA = a.e0 - a.e;
               const newChargeB = b.e0 - b.e;
-              if (b.m > 0 && b.m <= mols.length) {
-                mols[b.m-1].electr += (newChargeA - oldChargeA) + (newChargeB - oldChargeB);
-              }
+              mols[b.m - 1].electr += (newChargeA - oldChargeA) + (newChargeB - oldChargeB);
             } else if (a.el === b.el && a.e === b.e && !wassoed) {
-              const sum = a.e + b.e;
-              a.e = Math.floor(sum / 2);
-              b.e = sum - a.e;
+              const cc = a.e + b.e;
+              a.e = Math.floor(cc / 2);
+              b.e = Math.floor(cc / 2);
               a.ne = a.er - a.e;
               b.ne = b.er - b.e;
-              if (a.se === 0 && b.se === 0) { b.se += 1; a.se += 1; }
-              else { b.se += 2; a.se += 2; }
-              if (a.m > 0 && a.m <= mols.length) {
-                let allse = 0;
-                for (let q = 0; q < mols[a.m-1].k; q++) allse += atoms[mols[a.m-1].at[q]].se;
-                mols[a.m-1].se = allse;
+              if (a.se === 0 && b.se === 0) {
+                b.se += 1; a.se += 1;
+              } else {
+                b.se += 2; a.se += 2;
               }
+              let allse = 0;
+              for (let q = 0; q < mols[a.m - 1].k; q++) {
+                allse += atoms[mols[a.m - 1].at[q]].se;
+              }
+              mols[a.m - 1].se = allse;
             }
+
             b.con = true;
             a.con = true;
-            bonded = true;
           }
         }
       }
 
-      // Выталкивание
+      // prop: выталкивание
       if (dist2 > rsum * rsum) continue;
       const overlap = rsum - dist;
-      a.x -= nx * overlap * 0.5;
-      a.y -= ny * overlap * 0.5;
-      b.x += nx * overlap * 0.5;
-      b.y += ny * overlap * 0.5;
+      a.x -= Math.trunc(nx * overlap * 0.5);
+      a.y -= Math.trunc(ny * overlap * 0.5);
+      b.x += Math.trunc(nx * overlap * 0.5);
+      b.y += Math.trunc(ny * overlap * 0.5);
 
       const rvx = b.ux - a.ux;
       const rvy = b.uy - a.uy;
@@ -396,7 +389,7 @@ function update() {
       b.uy += jimp * ny;
     }
 
-    // Силы связи
+    // Сила связи
     if (a.con) {
       if (a.v > a.j) {
         a.con = false;
@@ -419,42 +412,54 @@ function update() {
         b.uy -= F * ny;
       }
     }
-  }
 
-  // Таймер разрыва молекул
-  for (let j = 0; j < mols.length; j++) {
-    const m = mols[j];
-    if (m.se > 8) m.timeleft -= (m.se - 8);
-    else m.timeleft = 1000;
-    if (m.timeleft <= 0) {
-      for (let g2 = 0; g2 < m.k; g2++) {
-        const ai = m.at[g2];
-        if (!atoms[ai]) continue;
-        atoms[ai].con = false;
-        for (let t = 0; t < atoms[ai].v; t++) {
-          const bi = atoms[ai].i[t];
-          if (atoms[bi]) {
-            atoms[bi].v = 0;
-            atoms[bi].se = 0;
-            atoms[bi].m = 0;
+    // Таймер разрыва
+    for (let j = 0; j < mols.length; j++) {
+      if (mols[j].se > 8) {
+        mols[j].timeleft -= mols[j].se - 8;
+      } else {
+        mols[j].timeleft = 1000;
+      }
+      if (mols[j].timeleft <= 0) {
+        for (let g2 = 0; g2 < mols[j].k; g2++) {
+          const ai = mols[j].at[g2];
+          if (!atoms[ai]) continue;
+          atoms[ai].con = false;
+          for (let aa = 0; aa < atoms[ai].v; aa++) {
+            const bi = atoms[ai].i[aa];
+            if (atoms[bi]) {
+              atoms[bi].v = 0;
+              atoms[bi].se = 0;
+              atoms[bi].m = 0;
+            }
           }
+          atoms[ai].v = 0;
+          atoms[ai].se = 0;
+          mols[j].se = 0;
+          atoms[ai].m = 0;
         }
-        atoms[ai].v = 0;
-        atoms[ai].se = 0;
-        m.se = 0;
-        atoms[ai].m = 0;
       }
     }
   }
 }
 
 // ---------- Рендер ----------
+function drawTex(img, x, y, w, h) {
+  // Аналог DrawTexture: если картинка не загрузилась — рисуем заглушку
+  if (img && img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, x, y, w, h);
+  } else {
+    ctx.fillStyle = "#888";
+    ctx.fillRect(x, y, w, h);
+  }
+}
+
 function draw() {
   ctx.fillStyle = "#0000ff";
   ctx.fillRect(0, 0, W, H);
 
   // Связи
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2;
   ctx.strokeStyle = "#ff0000";
   for (let c = 0; c < atoms.length; c++) {
     const a = atoms[c];
@@ -469,33 +474,51 @@ function draw() {
     }
   }
 
-  // Атомы
+  // Атомы — рисуем вашими PNG с теми же смещениями, как в C++
   for (let c = 0; c < atoms.length; c++) {
     const a = atoms[c];
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
-    ctx.fillStyle = atomColor(a);
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#222";
-    ctx.stroke();
 
-    ctx.fillStyle = (a.r === 34) ? "#fff" : "#000";
-    ctx.font = "bold " + Math.max(10, Math.floor(a.r * 0.55)) + "px monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(atomLabel(a), a.x, a.y - a.r * 0.15);
-
-    ctx.font = "bold 12px monospace";
-    ctx.fillText(String(a.e), a.x, a.y + a.r * 0.55);
+    if (a.r === 14) { // He
+      drawTex(tex.he, a.x - a.r, a.y - a.r, a.r * 2, a.r * 2);
+      drawText(a.e, a.x, a.y + (a.r / 2), 9, "#000");
+    }
+    if (a.r === 20) { // H
+      drawTex(tex.h, a.x - a.r, a.y - a.r, a.r * 2, a.r * 2);
+      drawText(a.e, a.x, a.y + (a.r / 2), 9, "#000");
+    }
+    if (a.r === 24) { // Li
+      drawTex(tex.l, a.x - a.r, a.y - a.r, a.r * 2, a.r * 2);
+      drawText(a.e, a.x, a.y + (a.r / 2), 9, "#000");
+    }
+    if (a.r === 35) { // O
+      drawTex(tex.o, a.x - a.r + 5, a.y - a.r + 5, a.r * 2, a.r * 2);
+      drawText(a.e, a.x, a.y + (a.r / 2), 9, "#000");
+    }
+    if (a.r === 30) { // C
+      drawTex(tex.c, a.x - a.r - 3, a.y - a.r - 5, a.r * 2, a.r * 2);
+      drawText(a.e, a.x, a.y + (a.r / 2), 9, "#000");
+    }
+    if (a.r === 34) { // N
+      drawTex(tex.n, a.x - a.r + 5, a.y - a.r + 5, a.r * 2, a.r * 2);
+      drawText(a.e, a.x, a.y + (a.r / 2), 9, "#fff");
+    }
+    if (a.r === 40) { // F
+      drawTex(tex.f, a.x - a.r, a.y - a.r, a.r * 2, a.r * 2);
+      drawText(a.e, a.x, a.y + (a.r / 2), 9, "#000");
+    }
   }
 }
 
+function drawText(e, x, y, size, color) {
+  ctx.fillStyle = color;
+  ctx.font = "bold " + size + "px monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(e), x, y);
+}
+
 // ---------- Главный цикл ----------
-let last = performance.now();
-function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
+function loop() {
   update();
   draw();
   mouse.leftPressed = false;
